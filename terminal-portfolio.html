@@ -1,0 +1,655 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Terminal Portfolio</title>
+    <meta name="description" content="Interactive terminal-style developer portfolio." />
+    <style>
+      /* ================= theme (defaults = green; change at runtime with `theme amber` etc.) ================= */
+      :root {
+        --bg: #0a0a0a;
+        --panel: #0d0d0d;
+        --white: #e7e7e7;
+        --accent: #10b981;
+        --strong: #34d399;
+        --faint: rgba(16, 185, 129, 0.28);
+        --deep: #064e3b;
+        --glow: rgba(16, 185, 129, 0.07);
+        --err: #f87171;
+        --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", "Courier New", monospace;
+      }
+
+      * { box-sizing: border-box; }
+
+      html { -webkit-text-size-adjust: 100%; }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        min-height: 100dvh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: clamp(8px, 2vw, 24px);
+        background: var(--bg);
+        color: var(--accent);
+        font-family: var(--mono);
+        font-size: 14px;
+        line-height: 1.55;
+      }
+
+      ::selection { background: var(--accent); color: #000; }
+
+      ::-webkit-scrollbar { width: 6px; height: 6px; }
+      ::-webkit-scrollbar-track { background: transparent; }
+      ::-webkit-scrollbar-thumb { background: var(--deep); border-radius: 10px; }
+      * { scrollbar-width: thin; scrollbar-color: var(--deep) transparent; }
+
+      /* ================= terminal window ================= */
+      .terminal {
+        position: relative;
+        width: 100%;
+        max-width: 896px;
+        height: 92vh;
+        height: 92dvh;
+        display: flex;
+        flex-direction: column;
+        background: var(--panel);
+        border: 1px solid var(--faint);
+        border-radius: 10px;
+        padding: clamp(12px, 2vw, 20px);
+        box-shadow: 0 0 48px var(--glow);
+        overflow: hidden;
+      }
+
+      /* faint CRT scanlines */
+      .terminal::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        border-radius: inherit;
+        background: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.022) 0 1px, transparent 1px 3px);
+      }
+
+      /* ================= header ================= */
+      .term-header { flex-shrink: 0; }
+      .term-header h1 {
+        margin: 0;
+        font-size: clamp(14px, 4vw, 18px);
+        font-weight: 700;
+        letter-spacing: 0.02em;
+        text-transform: uppercase;
+        overflow-wrap: break-word;
+      }
+      .sub { margin: 6px 0 0; font-size: 0.85em; opacity: 0.8; }
+      .hint { margin: 8px 0 0; font-size: 0.75em; opacity: 0.8; font-style: italic; }
+      .rule { border-top: 1px solid var(--faint); margin: 14px 0; }
+      .w { color: var(--white); }
+      .chip {
+        color: var(--white);
+        background: var(--deep);
+        padding: 0 5px;
+        border-radius: 3px;
+        font-style: normal;
+      }
+
+      /* ================= output area ================= */
+      .history {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        padding-right: 8px;
+        scroll-behavior: smooth;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        overflow-wrap: break-word;
+      }
+      .entry { animation: fadein 0.18s ease-out; }
+      @keyframes fadein { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+      @media (prefers-reduced-motion: reduce) { .entry { animation: none; } .history { scroll-behavior: auto; } }
+
+      .cmd-line { color: var(--strong); font-weight: 700; }
+      .cmd-line .argv { color: var(--white); font-weight: 400; }
+
+      .block {
+        border-left: 2px solid var(--faint);
+        padding-left: 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .kv .k { color: var(--white); font-weight: 700; margin-right: 6px; }
+      .dim { opacity: 0.7; }
+      .err { color: var(--err); }
+
+      b, strong { color: var(--white); font-weight: 700; }
+      .em { color: var(--strong); }
+
+      /* experience / education */
+      .job + .job { margin-top: 18px; }
+      .job-title { color: var(--white); font-weight: 700; }
+      .job-meta { font-size: 0.75em; font-style: italic; opacity: 0.7; margin: 2px 0 6px; }
+      .job ul { margin: 0; padding: 0; list-style: none; }
+      .job li { margin: 5px 0; font-size: 0.92em; }
+      .job li::before { content: "- "; color: var(--accent); }
+
+      /* help grid */
+      .helpgrid {
+        display: grid;
+        grid-template-columns: repeat(2, auto 1fr);
+        column-gap: 6px 16px;
+        row-gap: 5px;
+        align-items: baseline;
+        margin-top: 4px;
+        border-left: 2px solid var(--faint);
+        padding-left: 14px;
+      }
+      @media (max-width: 640px) { .helpgrid { grid-template-columns: auto 1fr; } }
+      .helpgrid .k { color: var(--white); font-weight: 700; }
+      .helpgrid .d { opacity: 0.7; }
+
+      /* contact */
+      .contact { gap: 8px; }
+      .contact-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+      .contact-row .k { color: var(--white); font-weight: 700; flex-shrink: 0; }
+      .contact-row .v { text-align: right; overflow-wrap: break-word; min-width: 0; }
+      a { color: var(--strong); text-decoration: none; }
+      a:hover { color: var(--white); text-decoration: underline; }
+
+      /* ================= input line ================= */
+      .inputbar {
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        border-top: 1px solid var(--faint);
+        padding-top: 12px;
+        margin-top: 10px;
+      }
+      .prompt { color: var(--strong); flex-shrink: 0; }
+      .inputbar input {
+        flex: 1 1 auto;
+        min-width: 0;
+        background: transparent;
+        border: none;
+        outline: none;
+        color: var(--white);
+        caret-color: var(--strong);
+        font: inherit;
+      }
+      /* 16px prevents iOS Safari zoom-on-focus */
+      @media (max-width: 640px) {
+        body { font-size: 12.5px; }
+        .inputbar input { font-size: 16px; }
+      }
+    </style>
+  </head>
+
+  <body>
+    <main class="terminal">
+      <header class="term-header">
+        <h1 id="termTitle">Terminal Portfolio</h1>
+        <p class="sub" id="termSub"></p>
+        <p class="sub" id="termAvail" style="margin-top: 2px"></p>
+        <p class="hint">
+          Type <span class="chip">help</span> to explore.
+        </p>
+        <div class="rule"></div>
+      </header>
+
+      <div id="history" class="history" aria-live="polite" aria-label="terminal output"></div>
+
+      <div class="inputbar">
+        <span class="prompt" id="promptEl">guest@host:~$</span>
+        <input
+          type="text"
+          id="commandInput"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          aria-label="terminal command input"
+        />
+      </div>
+    </main>
+
+    <script>
+      (function () {
+        /* ============================================================
+           EDIT ME — everything on this page is driven by this block.
+           Fill in your own details below; nothing else needs changing.
+           In text fields, <b>bold text</b> renders white-highlighted.
+           ============================================================ */
+        const PROFILE = {
+          // identity
+          username: "rishabh", // used in the prompt: guest@rishabh:~$
+          name: "Rishabh S. Kumar",
+          role: "Mechatronics Engineer",
+          version: "v2026.embedded",
+          availability: "Available for 6-month internship, Jan–Jun 2027",
+          whoami: "rishabh_kumar --mechatronics_engineer", // output of the `whoami` command
+
+          // `about` — 2-4 sentences summarising who you are
+          about:
+            "<b>Mechatronics Engineering</b> student (B.Tech, Terna Engineering College, 2023–2027) building " +
+            "<b>robots, embedded systems and FPGA hardware</b>. Hands-on with <b>ESP32/ESP-NOW</b> wireless robots, " +
+            "<b>RISC-V processor design in Verilog</b>, closed-loop motor control and sensor-driven automation. " +
+            "<b>Available for a 6-month internship, Jan–Jun 2027.</b>",
+
+          // `skills` — [label] followed by a comma-separated list
+          skills: [
+            { label: "Languages", items: "C, C++, Python, PLC" },
+            { label: "Embedded", items: "ESP32, ESP-NOW, Arduino, Microcontrollers, IoT" },
+            { label: "Digital Design", items: "FPGA, Verilog, Vivado" },
+            { label: "Control Systems", items: "PID control, feedback loops, motor control, PWM" },
+            { label: "Actuators & Sensors", items: "DC motors, servos, BTS7960 drivers, relays, IR / flame sensors, pump actuators" },
+            { label: "Domains", items: "Automation, Robotics" },
+          ],
+
+          // `exp` — newest first. One or two numbers per bullet read best.
+          experience: [
+            {
+              title: "Webmaster — Web Development @ Avalon Tech (college tech fest)",
+              period: "2023 – 2024",
+              points: [
+                "Collaborated in a team to build the college technical festival website.",
+              ],
+            },
+            {
+              title: "College Football Team",
+              period: "2023 – 2027",
+              points: [
+                "Represented the college as a <b>two-time district-level player</b>.",
+              ],
+            },
+          ],
+
+          // `edu`
+          education: [
+            { school: "Terna Engineering College", degree: "B.Tech in Mechatronics Engineering, 2023 – 2027" },
+          ],
+
+          // `projects` — name + tech stack + bullet points
+          projects: [
+            {
+              name: "Line-Following Firefighting Robot",
+              stack: "ESP32, ESP-NOW, Sensors",
+              points: [
+                "Achieved <b>90% line-tracking success</b> across 10 trials by integrating IR reflectance sensors with closed-loop motor control on an ESP32.",
+                "Implemented <b>wireless ESP-NOW</b> communication between a remote control node and the robot ESP32 for real-time remote commands.",
+                "Detected flames up to <b>30 cm</b> using flame-sensor thresholds and extinguished flames in <b>8 out of 10 runs</b> via a high-pressure pump relay circuit.",
+              ],
+            },
+            {
+              name: "FPGA-Based RISC-V Processor",
+              stack: "Verilog, FPGA, Vivado",
+              points: [
+                "Implemented a <b>32-bit RISC-V (RV32I)</b> processor — datapath, control unit and ALU in Verilog; verified <b>37 base instructions</b> execute correctly.",
+                "Validated <b>19/20 test programs</b> passing in simulation and on hardware via testbenches and waveform debugging in Vivado.",
+                "Synthesized and deployed on a <b>Basys 3 (Artix-7)</b> board, tuning timing constraints for a <b>50 MHz</b> clock.",
+              ],
+            },
+            {
+              name: "Time Domain Reflectometer",
+              stack: "Signal Processing, Embedded Hardware",
+              points: [
+                "Built a TDR that locates cable faults with <b>±10 cm accuracy</b> on coaxial cable up to <b>50 m</b> by generating fast pulses and computing distance from round-trip delay.",
+                "Detected open and short faults across <b>8 test cases</b> by timing reflections with a comparator and MCU timer.",
+                "Validated the instrument with <b>under 5% error</b> on known 10 m and 25 m cables, calibrated for cable velocity factor.",
+              ],
+            },
+            {
+              name: "Motion-Controlled 3D Shooter",
+              stack: "Three.js, React Native, Node.js, WebSockets",
+              points: [
+                "Streamed <b>11 real-time inputs</b> (aim, fire, reload, jump) via a Node.js WebSocket relay.",
+                "Boosted integrated-GPU FPS from <b>25 to 55</b> on Intel UHD 620 by instancing 88 meshes, halving lights and throttling input messages.",
+                "Secured pairing with random per-session <b>QR token validation</b>.",
+              ],
+            },
+            {
+              name: "Footstep Energy Harvester",
+              stack: "Piezoelectric Sensors, ESP32, Rectifier Circuit",
+              points: [
+                "Built a footwear-mounted energy harvester using piezoelectric sensors and a bridge rectifier, generating usable voltage from footstep pressure while walking.",
+                "Achieved <b>3.2 V peak</b> and <b>~1.8 mW average</b> output across 50 steps by arranging <b>6 piezo elements</b> in parallel and tuning the rectifier and storage stage.",
+                "Charged a <b>100 µF capacitor to 2.5 V within 40 steps</b> — enough to blink an LED briefly — validating feasibility of <b>self-powered wearables</b>.",
+              ],
+            },
+            {
+              name: "Saline Water Empty Alert System",
+              stack: "ESP32, HX711, Load Cell, Wi-Fi",
+              points: [
+                "Developed a Wi-Fi-enabled saline monitoring system that measures IV bag weight via a load cell and HX711 amplifier, detecting low/empty states in real time.",
+                "Achieved <b>±2 g weight accuracy</b> over 20 test runs by calibrating the load cell and applying moving-average filtering on the ESP32.",
+                "Sent instant Wi-Fi alerts to a phone dashboard when weight dropped below a <b>20 g threshold</b>, across <b>15 simulated</b> empty-bag scenarios.",
+              ],
+            },
+            {
+              name: "Patient Monitor",
+              stack: "ESP32, MAX30102, MLX90614, Dashboard",
+              points: [
+                "Built a multi-parameter patient monitor measuring heart rate and SpO₂ (<b>MAX30102</b>) and body temperature (<b>MLX90614</b>) with an ESP32, streaming live data to a web dashboard.",
+                "Achieved <b>±3 bpm</b> and <b>±0.3°C</b> accuracy against a reference pulse oximeter and thermometer across <b>10 test subjects</b> by applying sensor filtering and averaging.",
+                "Implemented a Wi-Fi data pipeline with a <b>2 s refresh rate</b> and threshold-based alerts on the dashboard for abnormal vitals.",
+              ],
+            },
+            {
+              name: "LoRa Messenger",
+              stack: "ESP32, RYLR896, ST7735 TFT, 18650, TP4056",
+              points: [
+                "Designed a portable long-range messenger using an ESP32 and <b>RYLR896 LoRa</b> transceiver, enabling text communication without cellular or Wi-Fi infrastructure.",
+                "Achieved <b>1.2 km line-of-sight range</b> at 17 dBm with SF9 by configuring LoRa parameters and using a 2 dBi antenna, with messages rendered on a 1.8&quot; ST7735 TFT.",
+                "Powered the device from a TP4056-charged <b>18650 cell</b>, delivering <b>~6 hours active</b> runtime and <b>~2 days standby</b> through display timeout and ESP32 light-sleep.",
+              ],
+            },
+          ],
+
+          // `contact` — label + display text + href. href can be null for plain text rows (e.g. phone).
+          contact: [
+            { label: "Phone", value: "+91 73560 57853", href: "tel:+917356057853" },
+            { label: "Email", value: "ri6habh.work@gmail.com", href: "mailto:ri6habh.work@gmail.com" },
+            { label: "LinkedIn", value: "linkedin.com/in/ri6habh", href: "https://www.linkedin.com/in/ri6habh/" },
+            { label: "GitHub", value: "github.com/ri6habh", href: "https://github.com/ri6habh/" },
+          ],
+        };
+        /* ==================== end of EDIT ME ==================== */
+
+        const historyEl = document.getElementById("history");
+        const input = document.getElementById("commandInput");
+
+        const THEMES = {
+          green: { accent: "#10b981", strong: "#34d399", faint: "rgba(16,185,129,.28)", deep: "#064e3b", glow: "rgba(16,185,129,.07)" },
+          amber: { accent: "#f59e0b", strong: "#fbbf24", faint: "rgba(245,158,11,.28)", deep: "#78350f", glow: "rgba(245,158,11,.07)" },
+          cyan: { accent: "#06b6d4", strong: "#22d3ee", faint: "rgba(6,182,212,.28)", deep: "#164e63", glow: "rgba(6,182,212,.07)" },
+          violet: { accent: "#8b5cf6", strong: "#a78bfa", faint: "rgba(139,92,246,.28)", deep: "#4c1d95", glow: "rgba(139,92,246,.07)" },
+          pink: { accent: "#ec4899", strong: "#f472b6", faint: "rgba(236,72,153,.28)", deep: "#831843", glow: "rgba(236,72,153,.07)" },
+        };
+        let currentTheme = "green";
+
+        const COMMANDS = {
+          help: "List available commands",
+          about: "Profile summary",
+          skills: "Technical stack",
+          activities: "Leadership & activities",
+          edu: "Education",
+          projects: "Project highlights",
+          contact: "Phone, email & links",
+          theme: "Change accent color (theme green/amber/cyan/violet/pink)",
+          whoami: "Session info",
+          clear: "Clear the screen",
+        };
+
+        const ALIASES = {
+          exp: "activities",
+          experience: "activities",
+          work: "activities",
+          leadership: "activities",
+          education: "edu",
+          socials: "contact",
+          links: "contact",
+          resume: "about",
+          cv: "about",
+          hi: "hello",
+          hey: "hello",
+          ls: "ls",
+          sudo: "sudo",
+        };
+
+        function resolveCommand(cmd) {
+          if (COMMANDS[cmd]) return cmd;
+          if (ALIASES[cmd]) return ALIASES[cmd];
+          return null;
+        }
+
+        /* ---------- helpers ---------- */
+        const esc = (s) =>
+          String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+        function addEntry(html, extraClass) {
+          const div = document.createElement("div");
+          div.className = "entry" + (extraClass ? " " + extraClass : "");
+          div.innerHTML = html;
+          historyEl.appendChild(div);
+          historyEl.scrollTop = historyEl.scrollHeight;
+        }
+
+        /* ---------- renderers ---------- */
+        const renderAbout = () => `<div class="block">${PROFILE.about}</div>`;
+
+        const renderSkills = () =>
+          `<div class="block">` +
+          PROFILE.skills.map((s) => `<div class="kv"><span class="k">[${esc(s.label)}]</span>${esc(s.items)}</div>`).join("") +
+          `</div>`;
+
+        const renderActivities = () =>
+          `<div class="block">` +
+          PROFILE.experience
+            .map(
+              (job) =>
+                `<div class="job"><p class="job-title">${esc(job.title)}</p>` +
+                `<p class="job-meta">${esc(job.period)}</p><ul>` +
+                job.points.map((p) => `<li>${p}</li>`).join("") +
+                `</ul></div>`
+            )
+            .join("") +
+          `</div>`;
+
+        const renderEdu = () =>
+          `<div class="block">` +
+          PROFILE.education
+            .map(
+              (e) =>
+                `<div class="job"><p class="job-title">${esc(e.school)}</p>` +
+                `<p class="job-meta">${esc(e.degree)}</p></div>`
+            )
+            .join("") +
+          `</div>`;
+
+        const renderProjects = (filter) => {
+          const list = filter
+            ? PROFILE.projects.filter(
+                (p) =>
+                  (p.name + " " + p.stack).toLowerCase().includes(filter) ||
+                  p.points.join(" ").toLowerCase().includes(filter)
+              )
+            : PROFILE.projects;
+          if (!list.length) {
+            return `no project matches '<b>${esc(filter)}</b>'. try: ${PROFILE.projects.map((p) => esc(p.name)).join("; ")}`;
+          }
+          return (
+            `<div class="block">` +
+            (filter ? `<div class="dim">${list.length} of ${PROFILE.projects.length} projects</div>` : "") +
+            list
+              .map(
+                (p) =>
+                  `<div class="job"><p class="job-title">${esc(p.name)}</p>` +
+                  `<p class="job-meta">${esc(p.stack)}</p><ul>` +
+                  p.points.map((pt) => `<li>${pt}</li>`).join("") +
+                  `</ul></div>`
+              )
+              .join("") +
+            `</div>`
+          );
+        };
+
+        const renderContact = () =>
+          `<div class="block contact">` +
+          PROFILE.contact
+            .map((c) => {
+              const value = c.href
+                ? `<a href="${esc(c.href)}" target="_blank" rel="noopener noreferrer">${esc(c.value)}</a>`
+                : `<span class="w">${esc(c.value)}</span>`;
+              return `<div class="contact-row"><span class="k">${esc(c.label)}:</span><span class="v">${value}</span></div>`;
+            })
+            .join("") +
+          `</div>`;
+
+        const renderHelp = () => {
+          let h = '<div class="helpgrid">';
+          for (const [k, v] of Object.entries(COMMANDS)) {
+            h += `<span class="k">${k}</span><span class="d">${esc(v)}</span>`;
+          }
+          h += "</div>";
+          h += `<div class="dim" style="margin-top:8px">&#8593;/&#8595; history &middot; Tab completion &middot; ctrl+l clear</div>`;
+          return h;
+        };
+
+        function applyTheme(name) {
+          const t = THEMES[name];
+          if (!t) return false;
+          const root = document.documentElement;
+          for (const [k, v] of Object.entries(t)) root.style.setProperty("--" + k, v);
+          currentTheme = name;
+          return true;
+        }
+
+        /* ---------- boot ---------- */
+        document.title = `${PROFILE.name} — Terminal Portfolio`;
+        document.getElementById("termTitle").textContent = `${PROFILE.name} (${PROFILE.role})`;
+        document.getElementById("termSub").innerHTML =
+          `System: <span class="w">${esc(PROFILE.version)}</span> | Status: <span class="w">Active</span>`;
+        document.getElementById("termAvail").innerHTML =
+          `Availability: <span class="w">${esc(PROFILE.availability)}</span>`;
+        document.getElementById("promptEl").textContent = `guest@${PROFILE.username}:~$`;
+
+        addEntry(`<span class="dim">Last login: ${new Date().toDateString()} on ttys001</span>`);
+        addEntry(`Welcome to <b>${esc(PROFILE.name)}</b>'s terminal. Type <span class="chip">help</span> to get started.`);
+
+        /* ---------- command dispatch ---------- */
+        function processCommand(raw) {
+          const parts = raw.trim().toLowerCase().split(/\s+/);
+          let cmd = resolveCommand(parts[0]);
+          const arg = parts.slice(1).join(" ");
+
+          if (!cmd) {
+            addEntry(`command not found: ${esc(parts[0])}. Type 'help' for available commands.`, "err");
+            return;
+          }
+
+          switch (cmd) {
+            case "help":
+              addEntry(renderHelp());
+              break;
+            case "about":
+              addEntry(renderAbout());
+              break;
+            case "skills":
+              addEntry(renderSkills());
+              break;
+            case "activities":
+              addEntry(renderActivities());
+              break;
+            case "edu":
+              addEntry(renderEdu());
+              break;
+            case "projects":
+              addEntry(renderProjects(arg));
+              break;
+            case "contact":
+              addEntry(renderContact());
+              break;
+            case "whoami":
+              addEntry(`<span class="w">${esc(PROFILE.whoami)}</span>`);
+              break;
+            case "theme":
+              if (!arg) {
+                addEntry(
+                  `themes: ${Object.keys(THEMES).map((t) => (t === currentTheme ? `<b>${t}</b>` : t)).join("  ")} ` +
+                    `<span class="dim">— usage: theme &lt;name&gt;</span>`
+                );
+              } else if (applyTheme(arg)) {
+                addEntry(`theme set to <b>${esc(arg)}</b>`);
+              } else {
+                addEntry(`unknown theme: ${esc(arg)}. try: ${Object.keys(THEMES).join(", ")}`, "err");
+              }
+              break;
+            case "ls":
+              addEntry(`<span class="dim">${Object.keys(COMMANDS).join("  ")}</span>`);
+              break;
+            case "hello":
+              addEntry(`hello, guest. type <span class="chip">help</span> to look around.`);
+              break;
+            case "sudo":
+              addEntry("permission denied: nice try ;)", "err");
+              break;
+            case "clear":
+              historyEl.innerHTML = "";
+              break;
+            default:
+              addEntry(`command not found: ${esc(parts[0])}. Type 'help' for available commands.`, "err");
+          }
+        }
+
+        /* ---------- input handling ---------- */
+        const commandsHistory = [""];
+        let commandsHistoryIndex = 0;
+
+        input.addEventListener("keydown", (e) => {
+          if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "l") {
+            e.preventDefault();
+            historyEl.innerHTML = "";
+            return;
+          }
+
+          if (e.key === "Tab") {
+            e.preventDefault();
+            const val = input.value.trim().toLowerCase();
+            if (!val || val.includes(" ")) return;
+            const pool = [...Object.keys(COMMANDS), ...Object.keys(ALIASES)];
+            const matches = [...new Set(pool.filter((c) => c.startsWith(val)))];
+            if (matches.length === 1) input.value = matches[0];
+            else if (matches.length > 1) addEntry(`<span class="dim">${matches.join("  ")}</span>`);
+            return;
+          }
+
+          if (e.key === "Enter") {
+            const raw = input.value.trim();
+            if (raw === "") return;
+            const cmd = raw.toLowerCase();
+
+            commandsHistory.pop();
+            if (commandsHistory.length) {
+              if (commandsHistory[commandsHistory.length - 1] !== cmd) commandsHistory.push(cmd);
+            } else {
+              commandsHistory.push(cmd);
+            }
+            commandsHistory.push("");
+            commandsHistoryIndex = commandsHistory.length - 1;
+
+            addEntry(
+              `<span class="cmd-line">${esc(
+                document.getElementById("promptEl").textContent
+              )}</span> <span class="argv">${esc(raw)}</span>`
+            );
+            processCommand(cmd);
+            input.value = "";
+          } else if (e.key === "ArrowUp") {
+            if (commandsHistoryIndex > 0) {
+              e.preventDefault();
+              commandsHistoryIndex--;
+              input.value = commandsHistory[commandsHistoryIndex];
+              input.setSelectionRange(input.value.length, input.value.length);
+            }
+          } else if (e.key === "ArrowDown") {
+            if (commandsHistoryIndex < commandsHistory.length - 1) {
+              e.preventDefault();
+              commandsHistoryIndex++;
+              input.value = commandsHistory[commandsHistoryIndex];
+              input.setSelectionRange(input.value.length, input.value.length);
+            }
+          }
+        });
+
+        // keep the terminal focused; never steal focus from links
+        document.addEventListener("click", (e) => {
+          if (!e.target.closest("a")) input.focus();
+        });
+        input.focus();
+      })();
+    </script>
+  </body>
+</html>
